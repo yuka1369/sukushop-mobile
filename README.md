@@ -21,7 +21,7 @@ keytool -genkeypair -keystore debug.keystore -storepass android -keypass android
 
 公開用ファイル（AAB）の作成は [docs/release/checklist.md](docs/release/checklist.md) を参照してください。
 
-## 構成（`app/src/main/java/com/example`）
+## 構成（`app/src/main/java/com/minamowish`）
 
 | 場所 | 役割 |
 |---|---|
