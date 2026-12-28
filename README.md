@@ -25,14 +25,16 @@ keytool -genkeypair -keystore debug.keystore -storepass android -keypass android
 
 | 場所 | 役割 |
 |---|---|
-| `domain/` | 画面や OS に依存しないモデルと計算（次に通知する時刻、ジャンル分類、URL 検証） |
-| `data/` | 保存（Room、DataStore、画像ファイル）と文字の読み取り（ML Kit） |
-| `system/` | OS との接点（アラーム、通知、外部アプリからの Intent の検証、定期清掃） |
-| `ui/` | Compose の画面と `MinamoViewModel` |
+| `frontend/` | 画面（`screens/`）、部品（`components/`）、色・文字（`theme/`）、画面遷移と `MinamoViewModel` |
+| `backend/` | 機能（文字の読み取り、ジャンル分類、通知の計算とアラーム、外部からの Intent の検証、定期清掃） |
+| `db/` | 保存（Room、DataStore、画像ファイル）と、その窓口になる Repository |
+| `schema/` | 共通スキーマ。`Wish`（欲しいもの）と `AppSettings`（設定）の唯一の定義 |
+
+`frontend` / `backend` / `db` は、データの形をそれぞれで定義せず、必ず `schema/` のものを使います。DB の `wishes` テーブルも `schema/Wish.kt` から作られます。`schema/` を変えると全員に影響するので、変更は先に相談し、小さく分けて取り込みます。
 
 ## 変更するときの注意
 
-- DB の項目を変えたら `AppDatabase` の `version` を上げ、`MIGRATIONS` とテストを追加する。`app/schemas/` もコミットする。
+- `schema/Wish.kt` の項目を変えたら `AppDatabase` の `version` を上げ、`MIGRATIONS` とテストを追加する。`app/schemas/` もコミットする。
 - 通知時刻の判断は `ReminderSchedulerLogic.nextAlarmAt` に集約している。別の場所で計算しない。
 - `MainActivity` は他のアプリから呼び出せる。受け取る値は必ず `parseIncomingRequest` を通す。
 - 通信や外部 SDK を追加したら、アプリ内のプライバシーポリシー（`strings.xml`）、`docs/release/` の文書、Play Console の申告も更新する。

@@ -12,11 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.system.IncomingRequest
-import com.example.system.parseIncomingRequest
-import com.example.ui.MinamoViewModel
-import com.example.ui.navigation.MinamoAppScaffold
-import com.example.ui.theme.MinamoTheme
+import com.example.backend.IncomingRequest
+import com.example.backend.parseIncomingRequest
+import com.example.frontend.MinamoAppScaffold
+import com.example.frontend.MinamoViewModel
+import com.example.frontend.theme.MinamoTheme
 
 class MainActivity : ComponentActivity() {
   private val viewModel: MinamoViewModel by viewModels {

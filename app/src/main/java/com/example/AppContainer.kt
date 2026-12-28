@@ -2,13 +2,13 @@ package com.example
 
 import android.content.Context
 import androidx.room.Room
-import com.example.data.local.AppDatabase
-import com.example.data.media.ImageStorage
-import com.example.data.ocr.OnDeviceOcrAnalyzer
-import com.example.data.prefs.SettingsDataStore
-import com.example.data.repository.SettingsRepository
-import com.example.data.repository.WishRepository
-import com.example.system.ReminderAlarmScheduler
+import com.example.backend.OnDeviceOcrAnalyzer
+import com.example.backend.ReminderAlarmScheduler
+import com.example.db.AppDatabase
+import com.example.db.ImageStorage
+import com.example.db.SettingsDataStore
+import com.example.db.SettingsRepository
+import com.example.db.WishRepository
 
 /**
  * 手動 DI コンテナ（シンプルで読みやすい 1モジュール構成）。

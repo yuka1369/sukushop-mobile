@@ -2,8 +2,8 @@ package com.example
 
 import android.app.Application
 import androidx.work.Configuration
-import com.example.system.ImageGcWorker
-import com.example.system.ReminderReceiver
+import com.example.backend.ImageGcWorker
+import com.example.backend.ReminderReceiver
 
 class MinamoApp : Application(), Configuration.Provider {
   lateinit var container: AppContainer

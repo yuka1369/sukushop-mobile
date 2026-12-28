@@ -46,12 +46,12 @@
 
         <!-- リマインド通知の表示・アクションボタン処理 -->
         <receiver
-            android:name=".system.ReminderReceiver"
+            android:name=".backend.ReminderReceiver"
             android:exported="false" />
 
         <!-- v6設計：再起動・更新・時刻変更・タイムゾーン変更・正確アラーム権限変化の5イベントで再予約 -->
         <receiver
-            android:name=".system.RescheduleReceiver"
+            android:name=".backend.RescheduleReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
