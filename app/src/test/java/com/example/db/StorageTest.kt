@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.MinamoApp
+import com.example.app.MinamoApp
 import com.example.schema.LifestyleProfile
 import com.example.schema.LimitedKind
 import com.example.schema.RepeatCycle

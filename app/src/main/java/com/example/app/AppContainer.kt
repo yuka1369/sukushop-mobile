@@ -1,4 +1,4 @@
-package com.example
+package com.example.app
 
 import android.content.Context
 import androidx.room.Room

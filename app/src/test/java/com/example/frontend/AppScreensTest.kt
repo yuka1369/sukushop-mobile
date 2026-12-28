@@ -15,8 +15,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import com.example.MainActivity
-import com.example.MinamoApp
+import com.example.app.MainActivity
+import com.example.app.MinamoApp
 import com.example.backend.ReminderReceiver
 import com.example.schema.Wish
 import java.io.File

@@ -6,7 +6,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.example.MinamoApp
+import com.example.app.MinamoApp
 import java.util.concurrent.TimeUnit
 
 /**

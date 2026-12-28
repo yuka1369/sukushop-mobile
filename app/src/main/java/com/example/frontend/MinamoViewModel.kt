@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.AppContainer
+import com.example.app.AppContainer
 import com.example.backend.ReminderSchedulerLogic
 import com.example.backend.RoomLevel
 import com.example.schema.AppSettings

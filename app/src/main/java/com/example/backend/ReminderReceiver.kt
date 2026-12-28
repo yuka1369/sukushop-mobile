@@ -12,8 +12,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.MainActivity
-import com.example.MinamoApp
+import com.example.app.MainActivity
+import com.example.app.MinamoApp
 import com.example.R
 import com.example.schema.WishStatus
 import kotlinx.coroutines.flow.first

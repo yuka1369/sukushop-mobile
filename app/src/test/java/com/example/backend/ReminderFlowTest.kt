@@ -5,7 +5,7 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
-import com.example.MinamoApp
+import com.example.app.MinamoApp
 import com.example.schema.Wish
 import com.example.schema.WishStatus
 import kotlinx.coroutines.runBlocking

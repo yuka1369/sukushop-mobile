@@ -25,6 +25,7 @@ keytool -genkeypair -keystore debug.keystore -storepass android -keypass android
 
 | 場所 | 役割 |
 |---|---|
+| `app/` | アプリの入口と全体の組み立て（`MainActivity`、`MinamoApp`、`AppContainer`） |
 | `frontend/` | 画面（`screens/`）、部品（`components/`）、色・文字（`theme/`）、画面遷移と `MinamoViewModel` |
 | `backend/` | 機能（文字の読み取り、ジャンル分類、通知の計算とアラーム、外部からの Intent の検証、定期清掃） |
 | `db/` | 保存（Room、DataStore、画像ファイル）と、その窓口になる Repository |
