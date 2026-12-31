@@ -3,6 +3,7 @@ package com.minamowish.frontend
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -22,6 +23,7 @@ import com.minamowish.schema.LifestyleProfile
 import com.minamowish.schema.Wish
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +39,9 @@ import org.robolectric.annotation.GraphicsMode
 class AppScreensTest {
   @get:Rule val rule = createEmptyComposeRule()
   private val app: MinamoApp = ApplicationProvider.getApplicationContext()
+
+  /** DataStore はテスト間で共有されるので、前のテストの回答を持ち越さない */
+  @Before fun resetSettings() = runBlocking { app.container.settingsRepository.clearAll() }
 
   private fun ActivityScenario<MainActivity>.shot(name: String) {
     rule.waitForIdle()
@@ -147,6 +152,38 @@ class AppScreensTest {
         shadowOf(Looper.getMainLooper()).idle()
         runCatching { rule.onNodeWithText("この「欲しい」は見つかりません").assertExists() }.isSuccess
       }
+    }
+  }
+
+  /** 行き先の画面を開いて待っている情報が消えたあとも、質問画面に差し替わらないこと */
+  private fun assertStaysOutOfDiagnosis(tag: String) {
+    waitForTag(tag)
+    repeat(5) {
+      shadowOf(Looper.getMainLooper()).idle()
+      rule.waitForIdle()
+    }
+    rule.onNodeWithTag("diagnosis_card").assertDoesNotExist()
+    rule.onNodeWithTag(tag).assertExists()
+  }
+
+  @Test fun `reminder opens the wish even before diagnosis is answered`() {
+    val wish = Wish(name = "新作リップ", category = "コスメ", price = 3850)
+    runBlocking { app.container.wishRepository.saveAll(listOf(wish)) }
+    val intent = Intent(app, MainActivity::class.java).putExtra(ReminderReceiver.EXTRA_OPEN_WISH_ID, wish.id)
+    ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+      assertStaysOutOfDiagnosis("detail_back_button")
+      scenario.recreate()
+      assertStaysOutOfDiagnosis("detail_back_button")
+    }
+  }
+
+  @Test fun `shared image opens import even before diagnosis is answered`() {
+    val intent = Intent(app, MainActivity::class.java)
+      .setAction(Intent.ACTION_SEND)
+      .setType("image/png")
+      .putExtra(Intent.EXTRA_STREAM, Uri.parse("content://com.example.gallery/1"))
+    ActivityScenario.launch<MainActivity>(intent).use {
+      assertStaysOutOfDiagnosis("import_pick_multiple_button")
     }
   }
 }

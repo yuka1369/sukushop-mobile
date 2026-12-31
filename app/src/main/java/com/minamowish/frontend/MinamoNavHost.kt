@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,12 +132,15 @@ fun MinamoAppScaffold(
     return
   }
 
+  // 通知・共有から開かれたか。行き先の情報は画面を開くと消えるので、別に覚えておく
+  val hasPendingDestination = !pendingRouteWishId.isNullOrBlank() || pendingSharedNavigateToImport
+  var openedFromOutside by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(hasPendingDestination) {
+    if (hasPendingDestination) openedFromOutside = true
+  }
+
   // 初回起動時（生活スタイル診断が未完了）は診断画面から始める（通知・共有からの起動は妨げない）
-  if (
-    !uiState.settings.lifestyle.isCompleted &&
-    pendingRouteWishId.isNullOrBlank() &&
-    !pendingSharedNavigateToImport
-  ) {
+  if (!uiState.settings.lifestyle.isCompleted && !hasPendingDestination && !openedFromOutside) {
     DiagnosisScreen(
       initial = uiState.settings.lifestyle,
       editing = false,
