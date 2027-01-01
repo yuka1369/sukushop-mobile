@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -174,6 +175,16 @@ class AppScreensTest {
       assertStaysOutOfDiagnosis("detail_back_button")
       scenario.recreate()
       assertStaysOutOfDiagnosis("detail_back_button")
+    }
+  }
+
+  @Test fun `summary notification opens the judge screen`() {
+    val intent = Intent(app, MainActivity::class.java).setAction(ReminderReceiver.ACTION_OPEN_JUDGE)
+    ActivityScenario.launch<MainActivity>(intent).use {
+      waitForTag("nav_tab_judge")
+      rule.waitForIdle()
+      rule.onNodeWithTag("diagnosis_card").assertDoesNotExist()
+      rule.onNodeWithTag("nav_tab_judge").assertIsSelected()
     }
   }
 

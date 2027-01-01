@@ -8,6 +8,7 @@ import java.util.UUID
 /** MainActivity が外部から受け取る依頼。検証を通ったものだけがこの型になる。 */
 sealed interface IncomingRequest {
   data class OpenWish(val wishId: String) : IncomingRequest
+  data object OpenJudge : IncomingRequest
   data class ImportImages(val uris: List<Uri>, val sharedText: String?) : IncomingRequest
 }
 
@@ -25,6 +26,8 @@ fun parseIncomingRequest(intent: Intent?, ownPackage: String): IncomingRequest? 
     if (openWishId != null) {
       return@runCatching if (isUuid(openWishId)) IncomingRequest.OpenWish(openWishId) else null
     }
+
+    if (intent.action == ReminderReceiver.ACTION_OPEN_JUDGE) return@runCatching IncomingRequest.OpenJudge
 
     val uris = when (intent.action) {
       Intent.ACTION_SEND ->

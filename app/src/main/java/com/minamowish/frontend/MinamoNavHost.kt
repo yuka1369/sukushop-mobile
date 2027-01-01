@@ -119,8 +119,10 @@ fun MinamoAppScaffold(
   viewModel: MinamoViewModel,
   pendingRouteWishId: String?,
   pendingSharedNavigateToImport: Boolean,
+  pendingNavigateToJudge: Boolean,
   onConsumeDeepLink: () -> Unit,
   onConsumeSharedImport: () -> Unit,
+  onConsumeJudge: () -> Unit,
 ) {
   // 初回読み込み中は背景色のみ出してホームの一瞬表示を防ぐ
   if (!uiState.isLoaded) {
@@ -133,7 +135,8 @@ fun MinamoAppScaffold(
   }
 
   // 通知・共有から開かれたか。行き先の情報は画面を開くと消えるので、別に覚えておく
-  val hasPendingDestination = !pendingRouteWishId.isNullOrBlank() || pendingSharedNavigateToImport
+  val hasPendingDestination =
+    !pendingRouteWishId.isNullOrBlank() || pendingSharedNavigateToImport || pendingNavigateToJudge
   var openedFromOutside by rememberSaveable { mutableStateOf(false) }
   LaunchedEffect(hasPendingDestination) {
     if (hasPendingDestination) openedFromOutside = true
@@ -195,6 +198,14 @@ fun MinamoAppScaffold(
     if (pendingSharedNavigateToImport) {
       navigateTab(Routes.IMPORT)
       onConsumeSharedImport()
+    }
+  }
+
+  // まとめ通知からの遷移
+  LaunchedEffect(pendingNavigateToJudge) {
+    if (pendingNavigateToJudge) {
+      navigateTab(Routes.JUDGE)
+      onConsumeJudge()
     }
   }
 

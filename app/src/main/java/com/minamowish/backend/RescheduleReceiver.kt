@@ -18,7 +18,7 @@ class RescheduleReceiver : BroadcastReceiver() {
     runAsync("RescheduleReceiver") {
       val settings = app.container.settingsRepository.settings.first()
       val wishes = app.container.wishRepository.listScheduled()
-      app.container.alarmScheduler.rescheduleAll(wishes, settings.remindersEnabled)
+      app.container.alarmScheduler.rescheduleAll(wishes, settings)
     }
   }
 

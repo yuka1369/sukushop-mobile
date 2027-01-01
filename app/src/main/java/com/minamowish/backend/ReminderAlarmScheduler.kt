@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
+import com.minamowish.schema.AppSettings
+import com.minamowish.schema.LifestyleProfile
 import com.minamowish.schema.Wish
 
 /**
@@ -27,8 +29,8 @@ class ReminderAlarmScheduler(private val context: Context) {
   }
 
   /** 次に鳴らすべき時刻で予約する。鳴らす必要がなければ、残っている予約を消す。 */
-  fun schedule(wish: Wish) {
-    val triggerAt = ReminderSchedulerLogic.nextAlarmAt(wish, System.currentTimeMillis())
+  fun schedule(wish: Wish, lifestyle: LifestyleProfile) {
+    val triggerAt = ReminderSchedulerLogic.nextAlarmAt(wish, System.currentTimeMillis(), lifestyle)
     if (triggerAt == null) {
       cancel(wish.id)
       return
@@ -73,10 +75,13 @@ class ReminderAlarmScheduler(private val context: Context) {
     NotificationManagerCompat.from(context).cancelAll()
   }
 
-  fun rescheduleAll(wishes: List<Wish>, enabled: Boolean) {
-    for (wish in wishes) {
-      if (enabled) schedule(wish) else cancel(wish.id)
-    }
+  /** 通知がオンなら予約し、オフなら解除する */
+  fun sync(wish: Wish, settings: AppSettings) {
+    if (settings.remindersEnabled) schedule(wish, settings.lifestyle) else cancel(wish.id)
+  }
+
+  fun rescheduleAll(wishes: List<Wish>, settings: AppSettings) {
+    for (wish in wishes) sync(wish, settings)
   }
 
   /**

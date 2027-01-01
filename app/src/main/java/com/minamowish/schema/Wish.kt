@@ -81,6 +81,10 @@ data class Wish(
   val isActive: Boolean
     get() = deletedAt == null && !isDraft && status.isActive
 
+  /** 通知日時を自分で選んだか。選んだものは、ペースや設定の変更で動かさない */
+  val isRemindAtChosen: Boolean
+    get() = EditableField.REMIND_AT in editedFields
+
   val isDue: Boolean
     get() = isActive && remindAt != null && remindAt <= System.currentTimeMillis()
 }

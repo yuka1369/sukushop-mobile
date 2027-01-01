@@ -1,9 +1,12 @@
 package com.minamowish.backend
 
+import com.minamowish.schema.EditableField
 import com.minamowish.schema.LifestyleProfile
 import com.minamowish.schema.LimitedKind
+import com.minamowish.schema.ReminderPace
 import com.minamowish.schema.RepeatCycle
 import com.minamowish.schema.Wish
+import com.minamowish.schema.WishStatus
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.ceil
@@ -17,12 +20,19 @@ data class ReminderChoice(
   val reason: String,
 )
 
+/** 同じ時刻に知らせる商品の出し方。1件ずつ出すものと、1通にまとめるもの */
+data class ReminderDelivery(val individual: List<Wish>, val summary: List<Wish>)
+
 /**
  * リマインド候補日（期限3日前・給料日・週末）と、ホームの吹き出しおすすめ理由を計算する。
  */
 object ReminderSchedulerLogic {
   private const val DAY_MS = 86_400_000L
   private const val HOUR_MS = 3_600_000L
+  private const val MAX_DAILY_NOTIFICATIONS = 3
+
+  /** 「週に数回」で知らせる曜日 */
+  private val fewPerWeekDays = setOf(Calendar.MONDAY, Calendar.WEDNESDAY, Calendar.SATURDAY)
 
   fun buildQuickChoices(
     lifestyle: LifestyleProfile,
@@ -32,12 +42,19 @@ object ReminderSchedulerLogic {
     val hour = lifestyle.preferredHour()
     val choices = mutableListOf<ReminderChoice>()
 
-    // 1. 期限があるなら3日前（過ぎていれば翌日）
+    // 1. 期限があるなら3日前（買い逃しがちな人は7日前、過ぎていれば翌日）。なければ買い方のクセとペースで決める
     val hasUpcomingLimit = limitedUntil != null && limitedUntil > nowMillis
     val threeDaysBefore = limitedUntil?.let { atHour(it - 3 * DAY_MS, hour) }
+    val sevenDaysBefore = limitedUntil?.takeIf { lifestyle.isDeadlineMisser() }?.let { atHour(it - 7 * DAY_MS, hour) }
     val tomorrow = nextDayAt(nowMillis, 1, hour)
     val (firstMillis, firstLabel) = when {
-      limitedUntil == null || !hasUpcomingLimit -> nextDayAt(nowMillis, 3, hour) to "3日後に見直す"
+      limitedUntil == null || !hasUpcomingLimit -> {
+        val days = lifestyle.firstReviewDays()
+        val planned = nextDayAt(nowMillis, days, hour)
+        val paced = applyPace(planned, lifestyle)
+        paced to if (paced == planned) (if (days == 1) "明日見直す" else "${days}日後に見直す") else "次のお知らせの日"
+      }
+      sevenDaysBefore != null && sevenDaysBefore > nowMillis -> sevenDaysBefore to "期限の7日前"
       threeDaysBefore != null && threeDaysBefore > nowMillis -> threeDaysBefore to "期限の3日前"
       tomorrow < limitedUntil -> tomorrow to "明日（期限前）"
       // 期限が今日・明日に迫っている：期限を過ぎてから知らせない
@@ -51,15 +68,17 @@ object ReminderSchedulerLogic {
       reason = if (hasUpcomingLimit) "終わる前に、もう一度チェックできます。" else "少し時間をおいて、まだ欲しいか確かめます。",
     )
 
-    // 2. 次の給料日（+1日か当日）
-    val paydayMillis = nextDayOfMonth(lifestyle.paydayNumber(), hour, nowMillis)
-    choices += ReminderChoice(
-      id = "payday",
-      label = "給料日（${lifestyle.payday}）",
-      subLabel = formatShortDate(paydayMillis),
-      remindAtMillis = paydayMillis,
-      reason = "お給料日（${lifestyle.payday}）に合わせて落ち着いて考えられます。",
-    )
+    // 2. 次の給料日（決まっていない人には出さない）
+    if (lifestyle.hasFixedPayday()) {
+      val paydayMillis = nextDayOfMonth(lifestyle.paydayNumber(), hour, nowMillis)
+      choices += ReminderChoice(
+        id = "payday",
+        label = "給料日（${lifestyle.payday}）",
+        subLabel = formatShortDate(paydayMillis),
+        remindAtMillis = paydayMillis,
+        reason = "お給料日（${lifestyle.payday}）に合わせて落ち着いて考えられます。",
+      )
+    }
 
     // 3. 今度の週末（土曜日）
     val weekendMillis = nextSaturday(hour, nowMillis)
@@ -90,30 +109,138 @@ object ReminderSchedulerLogic {
     }
   }
 
+  /** 自動で決めた予定日を、選んだペースの「次に知らせてよい日」まで送る（時刻は変えない） */
+  fun applyPace(plannedMillis: Long, lifestyle: LifestyleProfile): Long =
+    when (lifestyle.pace()) {
+      ReminderPace.DAILY -> plannedMillis
+      ReminderPace.FEW_PER_WEEK -> {
+        val day = Calendar.getInstance().apply { timeInMillis = plannedMillis }
+        while (day.get(Calendar.DAY_OF_WEEK) !in fewPerWeekDays) day.add(Calendar.DAY_OF_YEAR, 1)
+        day.timeInMillis
+      }
+      ReminderPace.MILESTONES_ONLY -> {
+        // 給料日が決まっていない人は、知らせる機会がなくならないよう月末にする
+        val day = if (lifestyle.hasFixedPayday()) lifestyle.paydayNumber() else 31
+        val hour = Calendar.getInstance().apply { timeInMillis = plannedMillis }.get(Calendar.HOUR_OF_DAY)
+        nextDayOfMonth(day, hour, plannedMillis - 1)
+      }
+    }
+
+  /** 「欲しい！」「あとで」を選んだあとの状態。次の予定は自動で決めるので、ペースに従う */
+  fun postpone(
+    wish: Wish,
+    status: WishStatus,
+    lifestyle: LifestyleProfile,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Wish {
+    val isHold = status == WishStatus.HOLD
+    val planned = nextRemindAfterDecision(wish.repeat, isHold, nowMillis, lifestyle.preferredHour())
+    // 期限のある商品と、自分で繰り返しを選んだ商品は、ペースで遅らせない
+    val keepsDate = hasUpcomingDeadline(wish, nowMillis) || (!isHold && wish.repeat != RepeatCycle.NONE)
+    return wish.copy(
+      status = status,
+      remindAt = if (keepsDate) planned else applyPace(planned, lifestyle),
+      editedFields = wish.editedFields - EditableField.REMIND_AT,
+    )
+  }
+
+  /** 生活スタイルの回答が変わったときの新しい予定。動かす必要がなければ null */
+  fun replanFor(wish: Wish, lifestyle: LifestyleProfile, nowMillis: Long = System.currentTimeMillis()): Long? {
+    val current = wish.remindAt ?: return null
+    if (!wish.isActive || wish.isRemindAtChosen || current <= nowMillis) return null
+    val hour = lifestyle.preferredHour()
+    val moved = atHour(current, hour).let { if (it > nowMillis) it else nextDayAt(nowMillis, 1, hour) }
+    val planned = when {
+      hasUpcomingDeadline(wish, nowMillis) -> if (moved <= wish.limitedUntil!!) moved else current
+      wish.repeat != RepeatCycle.NONE -> moved
+      else -> applyPace(moved, lifestyle)
+    }
+    return planned.takeIf { it != current }
+  }
+
+  private fun hasUpcomingDeadline(wish: Wish, nowMillis: Long): Boolean =
+    wish.limitedUntil != null && wish.limitedUntil > nowMillis
+
+  /**
+   * 同時に知らせる商品を、選んだペースに合わせて分ける。
+   * 毎日：3通まで（あふれた分は3通目にまとめる）。それ以外：2件以上なら1通にまとめる。
+   */
+  fun groupForDelivery(due: List<Wish>, lifestyle: LifestyleProfile, nowMillis: Long): ReminderDelivery {
+    val sorted = due.sortedWith(compareBy({ deliveryRank(it, lifestyle, nowMillis) }, { it.remindAt }))
+    val individualCount = when {
+      sorted.size <= 1 -> sorted.size
+      lifestyle.pace() != ReminderPace.DAILY -> 0
+      sorted.size <= MAX_DAILY_NOTIFICATIONS -> sorted.size
+      else -> MAX_DAILY_NOTIFICATIONS - 1
+    }
+    return ReminderDelivery(sorted.take(individualCount), sorted.drop(individualCount))
+  }
+
+  /** 小さいほど先。v6設計の「期限直前 ＞ 給料日 ＞ あとで」に、よく見るジャンルを加えた順 */
+  private fun deliveryRank(wish: Wish, lifestyle: LifestyleProfile, nowMillis: Long): Int {
+    val deadlineSoon = wish.limitedUntil != null &&
+      wish.limitedUntil - nowMillis in 0..lifestyle.deadlineAlertDays() * DAY_MS
+    return when {
+      deadlineSoon -> 0
+      (wish.price ?: 0L) >= lifestyle.treatPriceYen() && isPayday(lifestyle, nowMillis) -> 1
+      wish.status == WishStatus.HOLD -> 2
+      wish.category in lifestyle.favoriteGenres || genreGroupFor(wish.category) in lifestyle.favoriteGenres -> 3
+      else -> 4
+    }
+  }
+
+  private fun isPayday(lifestyle: LifestyleProfile, nowMillis: Long): Boolean {
+    if (!lifestyle.hasFixedPayday()) return false
+    val today = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val lastDay = today.getActualMaximum(Calendar.DAY_OF_MONTH)
+    return today.get(Calendar.DAY_OF_MONTH) == lifestyle.paydayNumber().coerceAtMost(lastDay)
+  }
+
   /**
    * 次にアラームを鳴らす時刻。鳴らす必要がなければ null。
    * 予定を過ぎていて未通知なら「今すぐ」、通知済みで繰り返し設定があれば次の回を返す。
    */
-  fun nextAlarmAt(wish: Wish, nowMillis: Long): Long? {
+  fun nextAlarmAt(wish: Wish, nowMillis: Long, lifestyle: LifestyleProfile = LifestyleProfile()): Long? {
     val remindAt = wish.remindAt ?: return null
     if (!wish.isActive) return null
-    if (remindAt > nowMillis) return remindAt
-    val expected = nextExpectedNotification(wish, remindAt) ?: return null
+    val expected = nextExpectedNotification(wish, remindAt, nowMillis, lifestyle) ?: return null
     return if (expected > nowMillis) expected else nowMillis
   }
 
   /** いま通知してよいか（古いアラームや二重通知を弾く） */
-  fun isNotificationDue(wish: Wish, nowMillis: Long): Boolean {
+  fun isNotificationDue(
+    wish: Wish,
+    nowMillis: Long,
+    lifestyle: LifestyleProfile = LifestyleProfile(),
+  ): Boolean {
     val remindAt = wish.remindAt ?: return false
     if (!wish.isActive) return false
-    val expected = nextExpectedNotification(wish, remindAt) ?: return false
+    val expected = nextExpectedNotification(wish, remindAt, nowMillis, lifestyle) ?: return false
     return expected <= nowMillis
   }
 
-  private fun nextExpectedNotification(wish: Wish, remindAt: Long): Long? {
+  private fun nextExpectedNotification(
+    wish: Wish,
+    remindAt: Long,
+    nowMillis: Long,
+    lifestyle: LifestyleProfile,
+  ): Long? {
     val notifiedAt = wish.notifiedAt
-    if (notifiedAt == null || notifiedAt < remindAt) return remindAt
-    return nextOccurrence(remindAt, wish.repeat, notifiedAt)
+    val planned = if (notifiedAt == null || notifiedAt < remindAt) {
+      remindAt
+    } else {
+      nextOccurrence(remindAt, wish.repeat, notifiedAt)
+    }
+    return listOfNotNull(planned, deadlineEve(wish, nowMillis, lifestyle)).minOrNull()
+  }
+
+  /** 買い逃しがちな人へ、期限の前日にもう一度知らせる時刻。知らせ終わっていれば null */
+  private fun deadlineEve(wish: Wish, nowMillis: Long, lifestyle: LifestyleProfile): Long? {
+    val limit = wish.limitedUntil ?: return null
+    if (!lifestyle.isDeadlineMisser() || nowMillis > limit) return null
+    val eve = atHour(limit - DAY_MS, lifestyle.preferredHour())
+    val alreadyNotified = wish.notifiedAt != null && wish.notifiedAt >= eve
+    return eve.takeIf { it > wish.createdAt && !alreadyNotified }
   }
 
   /** 起点 [baseMillis] から繰り返したとき、[afterMillis] より後の最初の時刻 */

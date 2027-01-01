@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
   private var pendingWishId by mutableStateOf<String?>(null)
   private var pendingSharedImport by mutableStateOf(false)
+  private var pendingJudge by mutableStateOf(false)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -53,8 +54,10 @@ class MainActivity : ComponentActivity() {
           viewModel = viewModel,
           pendingRouteWishId = pendingWishId,
           pendingSharedNavigateToImport = pendingSharedImport,
+          pendingNavigateToJudge = pendingJudge,
           onConsumeDeepLink = { pendingWishId = null },
           onConsumeSharedImport = { pendingSharedImport = false },
+          onConsumeJudge = { pendingJudge = false },
         )
       }
     }
@@ -74,6 +77,7 @@ class MainActivity : ComponentActivity() {
   private fun handleIncomingIntent(intent: Intent?) {
     when (val request = parseIncomingRequest(intent, packageName)) {
       is IncomingRequest.OpenWish -> pendingWishId = request.wishId
+      IncomingRequest.OpenJudge -> pendingJudge = true
       is IncomingRequest.ImportImages -> {
         viewModel.importScreenshots(request.uris, request.sharedText)
         pendingSharedImport = true

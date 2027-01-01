@@ -109,7 +109,7 @@ class MinamoViewModel(
   /** 予約を DB に合わせ直す（強制停止・通知の許可変更・取りこぼしからの復旧） */
   fun syncReminders() {
     viewModelScope.launch {
-      alarmScheduler.rescheduleAll(wishRepo.listScheduled(), currentSettings().remindersEnabled)
+      alarmScheduler.rescheduleAll(wishRepo.listScheduled(), currentSettings())
     }
   }
 
@@ -174,14 +174,13 @@ class MinamoViewModel(
         lifestyle = lifestyle,
       ).copy(
         isDraft = false,
-        remindAt = remindAtMillis ?: ReminderSchedulerLogic.buildQuickChoices(lifestyle).first().remindAtMillis,
         reminderReason = reminderReason ?: "手入力メモから登録しました。",
         editedFields = setOf(EditableField.NAME),
-      )
-      wishRepo.save(parsed)
-      if (currentSettings().remindersEnabled) {
-        alarmScheduler.schedule(parsed)
+      ).let {
+        if (remindAtMillis == null) it else it.copy(remindAt = remindAtMillis, editedFields = it.editedFields + EditableField.REMIND_AT)
       }
+      wishRepo.save(parsed)
+      alarmScheduler.sync(parsed, currentSettings())
       _message.value = "「${parsed.name}」を追加しました。"
       onSaved(parsed)
     }
@@ -198,11 +197,8 @@ class MinamoViewModel(
       val afterLv = RoomLevel.levelFor(currentCount + draftList.size)
 
       wishRepo.commitDrafts()
-      val enabled = currentSettings().remindersEnabled
-      draftList.forEach { draft ->
-        val committed = draft.copy(isDraft = false)
-        if (enabled) alarmScheduler.schedule(committed)
-      }
+      val settings = currentSettings()
+      draftList.forEach { draft -> alarmScheduler.sync(draft.copy(isDraft = false), settings) }
 
       _importState.value = ImportState.Idle
       _message.value = if (afterLv > beforeLv) {
@@ -243,11 +239,7 @@ class MinamoViewModel(
       )
       wishRepo.save(finalWish)
       if (!finalWish.isDraft) {
-        if (currentSettings().remindersEnabled && finalWish.isActive) {
-          alarmScheduler.schedule(finalWish)
-        } else {
-          alarmScheduler.cancel(finalWish.id)
-        }
+        alarmScheduler.sync(finalWish, currentSettings())
       }
       _message.value = if (finalWish.isDraft) "確認内容を反映しました。" else "変更を保存しました。"
       onDone()
@@ -257,33 +249,20 @@ class MinamoViewModel(
   /** ジャッジ画面での選択（欲しい！＝再予約 / 買った！ / もういらない） */
   fun decideWish(wish: Wish, choice: WishStatus) {
     viewModelScope.launch {
-      val lifestyle = currentSettings().lifestyle
-      val nextRemind = if (choice == WishStatus.WANTED || choice == WishStatus.HOLD) {
-        ReminderSchedulerLogic.nextRemindAfterDecision(
-          choice = wish.repeat,
-          isHold = choice == WishStatus.HOLD,
-          hour = lifestyle.preferredHour(),
-        )
+      val settings = currentSettings()
+      val updated = if (choice.isActive) {
+        ReminderSchedulerLogic.postpone(wish, choice, settings.lifestyle)
       } else {
-        null
+        wish.copy(status = choice, remindAt = null)
       }
-      val updated = wish.copy(
-        status = choice,
-        remindAt = nextRemind,
-        updatedAt = System.currentTimeMillis(),
-      )
       wishRepo.save(updated)
       alarmScheduler.dismissNotification(updated.id)
-      if (currentSettings().remindersEnabled && updated.isActive) {
-        alarmScheduler.schedule(updated)
-      } else {
-        alarmScheduler.cancel(updated.id)
-      }
+      alarmScheduler.sync(updated, settings)
       _message.value = when (choice) {
         WishStatus.WANTED -> "「欲しい！」にしました。次のタイミングでまた聞くよ。"
         WishStatus.BOUGHT -> "「買った！」に整理しました。"
         WishStatus.UNNEEDED -> "「もういらない」に整理しました。"
-        WishStatus.HOLD -> "「あとで」にしました。また明日見直そう。"
+        WishStatus.HOLD -> "「あとで」にしました。次のお知らせで見直そう。"
       }
     }
   }
@@ -303,9 +282,7 @@ class MinamoViewModel(
     viewModelScope.launch {
       wishRepo.restore(id)
       val restored = wishRepo.getById(id)
-      if (restored != null && currentSettings().remindersEnabled && restored.isActive) {
-        alarmScheduler.schedule(restored)
-      }
+      if (restored != null) alarmScheduler.sync(restored, currentSettings())
       _undoDeletedWishId.value = null
       _message.value = "元に戻しました。"
     }
@@ -318,8 +295,7 @@ class MinamoViewModel(
   fun setRemindersEnabled(enabled: Boolean) {
     viewModelScope.launch {
       settingsRepo.setRemindersEnabled(enabled)
-      val scheduled = wishRepo.listScheduled()
-      alarmScheduler.rescheduleAll(scheduled, enabled)
+      alarmScheduler.rescheduleAll(wishRepo.listScheduled(), currentSettings())
     }
   }
 
@@ -342,6 +318,13 @@ class MinamoViewModel(
   fun saveLifestyle(profile: LifestyleProfile, onDone: () -> Unit = {}) {
     viewModelScope.launch {
       settingsRepo.saveLifestyle(profile)
+      // 自動で決めた予定だけを新しい時間帯・ペースに合わせ、予約を作り直す
+      val settings = currentSettings()
+      val replanned = wishRepo.listScheduled().mapNotNull { wish ->
+        ReminderSchedulerLogic.replanFor(wish, settings.lifestyle)?.let { wish.copy(remindAt = it) }
+      }
+      if (replanned.isNotEmpty()) wishRepo.saveAll(replanned)
+      alarmScheduler.rescheduleAll(wishRepo.listScheduled(), settings)
       _message.value = "生活スタイルを保存しました。"
       onDone()
     }

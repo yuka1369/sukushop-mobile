@@ -127,7 +127,7 @@ private val diagnosisQuestions = listOf(
   ),
   DiagnosisQuestion(
     title = "お知らせはいつ・どのくらい？",
-    hint = "多すぎると感じたら、あとから変えられます。",
+    hint = "「週に数回」は月・水・土に、まとめて1通でお知らせします。\n自分で日時を選んだものは、その日時にお知らせします。",
     label = "時間帯",
     options = listOf("朝（6〜11時）", "昼（11〜18時）", "夜（18〜22時）"),
     extraLabel = "ペース",

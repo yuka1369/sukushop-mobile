@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.minamowish.app.MinamoApp
+import com.minamowish.schema.EditableField
+import com.minamowish.schema.LifestyleProfile
 import com.minamowish.schema.Wish
 import com.minamowish.schema.WishStatus
 import kotlinx.coroutines.runBlocking
@@ -29,6 +31,10 @@ class ReminderFlowTest {
   private val hour = 3_600_000L
 
   @Before fun grant() {
+    runBlocking {
+      app.container.settingsRepository.clearAll()
+      repo.deleteAllData()
+    }
     shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
   }
 
@@ -50,7 +56,7 @@ class ReminderFlowTest {
 
   @Test fun `cancel really removes the alarm`() {
     val wish = Wish(name = "a", remindAt = System.currentTimeMillis() + hour)
-    scheduler.schedule(wish)
+    scheduler.schedule(wish, LifestyleProfile())
     assertEquals(1, alarms.size)
     scheduler.cancel(wish.id)
     assertEquals(0, alarms.size)
@@ -58,16 +64,16 @@ class ReminderFlowTest {
 
   @Test fun `clearing the date removes the alarm`() {
     val wish = Wish(name = "a", remindAt = System.currentTimeMillis() + hour)
-    scheduler.schedule(wish)
-    scheduler.schedule(wish.copy(remindAt = null))
+    scheduler.schedule(wish, LifestyleProfile())
+    scheduler.schedule(wish.copy(remindAt = null), LifestyleProfile())
     assertEquals(0, alarms.size)
   }
 
   @Test fun `each wish has its own alarm even when hash codes collide`() {
     assertEquals("Aa".hashCode(), "BB".hashCode())
     val at = System.currentTimeMillis() + hour
-    scheduler.schedule(Wish(id = "Aa", name = "a", remindAt = at))
-    scheduler.schedule(Wish(id = "BB", name = "b", remindAt = at))
+    scheduler.schedule(Wish(id = "Aa", name = "a", remindAt = at), LifestyleProfile())
+    scheduler.schedule(Wish(id = "BB", name = "b", remindAt = at), LifestyleProfile())
     assertEquals(2, alarms.size)
   }
 
@@ -98,5 +104,40 @@ class ReminderFlowTest {
     send(ReminderReceiver.ACTION_LATER, wish.id)
     waitUntil("hold") { runBlocking { repo.getById(wish.id)?.status == WishStatus.HOLD } }
     waitUntil("alarm") { alarms.size == 1 }
+  }
+
+  private fun answer(pace: String) =
+    runBlocking { app.container.settingsRepository.saveLifestyle(LifestyleProfile(reminderPace = pace)) }
+
+  private fun saveDue(name: String, chosen: Boolean = false): Wish {
+    val edited = if (chosen) setOf(EditableField.REMIND_AT) else emptySet()
+    return Wish(name = name, remindAt = System.currentTimeMillis() - 1000, editedFields = edited)
+      .also { runBlocking { repo.save(it) } }
+  }
+
+  private fun fireAll(wishes: List<Wish>) {
+    wishes.forEach { send(ReminderReceiver.ACTION_SHOW_REMINDER, it.id) }
+    waitUntil("all notified") { runBlocking { wishes.all { repo.getById(it.id)?.notifiedAt != null } } }
+    Thread.sleep(300)
+  }
+
+  @Test fun `few per week sends one summary and keeps chosen times separate`() {
+    answer("週に数回")
+    val auto = listOf("リップ", "ラグ", "本").map { saveDue(it) }
+    val chosen = saveDue("チケット", chosen = true)
+    fireAll(auto + chosen)
+    assertEquals(2, notifications.size())
+    val summary = notifications.getNotification(ReminderReceiver.SUMMARY_TAG, ReminderReceiver.NOTIFICATION_ID)
+    assertEquals("見直したいものが3件あります", summary.extras.getCharSequence("android.title").toString())
+    assertEquals("minamo", summary.publicVersion.extras.getCharSequence("android.title").toString())
+    assertNotNull(notifications.getNotification(chosen.id, ReminderReceiver.NOTIFICATION_ID))
+  }
+
+  @Test fun `daily pace never exceeds three notifications at once`() {
+    answer("毎日")
+    fireAll((1..5).map { saveDue("商品$it") })
+    assertEquals(3, notifications.size())
+    val summary = notifications.getNotification(ReminderReceiver.SUMMARY_TAG, ReminderReceiver.NOTIFICATION_ID)
+    assertEquals("見直したいものが3件あります", summary.extras.getCharSequence("android.title").toString())
   }
 }

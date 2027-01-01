@@ -474,7 +474,9 @@ fun ImportScreen(
           Button(
             onClick = {
               val chosen = quickChoices.getOrNull(selectedChoiceIndex)
-              onAddQuickText(quickText, chosen?.remindAtMillis, chosen?.reason)
+              // 先頭の候補はおまかせ。文章に期限があればそれも見て決める
+              val picked = chosen.takeIf { selectedChoiceIndex > 0 }
+              onAddQuickText(quickText, picked?.remindAtMillis, picked?.reason)
               quickText = ""
             },
             enabled = quickText.isNotBlank() && !isAnalyzing,

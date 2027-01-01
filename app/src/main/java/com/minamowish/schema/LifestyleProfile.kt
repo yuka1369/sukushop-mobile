@@ -2,6 +2,9 @@ package com.minamowish.schema
 
 import java.io.Serializable
 
+/** お知らせのペース */
+enum class ReminderPace { DAILY, FEW_PER_WEEK, MILESTONES_ONLY }
+
 /** 生活スタイル診断（5つの質問）の回答 */
 data class LifestyleProfile(
   val payday: String = "25日",
@@ -37,6 +40,26 @@ data class LifestyleProfile(
 
   /** 期間限定の事前リマインド日数（「買い逃す」なら14日、それ以外は7日） */
   fun deadlineAlertDays(): Int = if (habit.contains("買い逃")) 14 else 7
+
+  /** お知らせのペース。未回答の間は日程を動かさない */
+  fun pace(): ReminderPace =
+    when {
+      !isCompleted || reminderPace == "毎日" -> ReminderPace.DAILY
+      reminderPace.startsWith("期限") -> ReminderPace.MILESTONES_ONLY
+      else -> ReminderPace.FEW_PER_WEEK
+    }
+
+  /** 期限のない商品を、登録から何日後に見直すか。勢いで買う人は冷静になってから、迷いすぎる人は早めに */
+  fun firstReviewDays(): Int =
+    when {
+      !isCompleted -> 3
+      habit.contains("勢い") -> 7
+      habit.contains("迷いすぎ") -> 1
+      else -> 3
+    }
+
+  /** 期限を買い逃しがちな人には、7日前と前日の2回知らせる */
+  fun isDeadlineMisser(): Boolean = isCompleted && habit.contains("買い逃")
 
   /** 通知を届ける希望時刻（時） */
   fun preferredHour(): Int =
