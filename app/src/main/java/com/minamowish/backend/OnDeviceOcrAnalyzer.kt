@@ -27,6 +27,7 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
   private val recognizer by lazy {
     TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
   }
+  private val imageLabeler = OnDeviceImageLabeler()
 
   /** 保存済みの画像ファイルから OCR テキストを読み取り、Wish 下書きを作る */
   suspend fun analyzeToDraft(
@@ -40,12 +41,19 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
     } else {
       ""
     }
+    // 文字でジャンルが分からないときだけ、画像に写っている物を調べる
+    val imageGenre = if (imagePath != null && GenreClassifier.classify(ocrText) == GenreClassifier.OTHER) {
+      ImageGenreMapper.genreFor(imageLabeler.label(imagePath))
+    } else {
+      null
+    }
     parseOcrTextToWish(
       wishId = wishId,
       ocrText = ocrText,
       imagePath = imagePath,
       sharedUrl = sharedUrl,
       lifestyle = lifestyle,
+      imageGenre = imageGenre,
     )
   }
 
@@ -56,13 +64,14 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
     imagePath: String?,
     sharedUrl: String?,
     lifestyle: LifestyleProfile,
+    imageGenre: String? = null,
   ): Wish {
     val lines = ocrText.lines().map { it.trim() }.filter { it.length >= 2 }
     val price = extractPrice(ocrText)
     val url = sanitizeHttpUrl(sharedUrl) ?: extractHttpUrl(ocrText)
     val limitedKind = detectLimitedKind(ocrText)
     val limitedUntil = extractLimitedDate(ocrText)
-    val category = GenreClassifier.classify(ocrText)
+    val category = chooseGenre(ocrText, imageGenre)
     val name = extractProductName(lines, category)
     val shop = extractShopHint(ocrText, url)
     val quickChoice = ReminderSchedulerLogic.buildQuickChoices(lifestyle, limitedUntil).first()
@@ -175,6 +184,14 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
       lower.contains("qoo10") -> "Qoo10"
       lower.contains("mercari") || lower.contains("メルカリ") -> "メルカリ"
       else -> null
+    }
+  }
+
+  companion object {
+    /** 文字で決まればそれを使い、決まらなければ画像から分かったジャンルを使う */
+    internal fun chooseGenre(ocrText: String, imageGenre: String?): String {
+      val textGenre = GenreClassifier.classify(ocrText)
+      return if (textGenre == GenreClassifier.OTHER) imageGenre ?: GenreClassifier.OTHER else textGenre
     }
   }
 }
