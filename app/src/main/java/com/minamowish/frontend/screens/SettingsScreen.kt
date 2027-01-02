@@ -267,7 +267,7 @@ fun SettingsScreen(
           ) {
             Icon(Icons.Outlined.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
             Text(
-              text = "画像と欲しいもの一覧は、開発者のサーバーには送りません。文字読み取り機能（Google ML Kit）は、端末の機種や動作状況などの診断情報を Google に送ります。",
+              text = "画像と欲しいもの一覧は、開発者のサーバーには送りません。文字と画像の読み取り機能（Google ML Kit）は、端末の機種や動作状況などの診断情報を Google に送ります。",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
